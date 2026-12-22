@@ -3,6 +3,7 @@ const chatEndpoint = "/api/v1/chat";
 
 const uploadForm = document.querySelector("#upload-form");
 const documentFile = document.querySelector("#document-file");
+const filePicker = document.querySelector(".file-picker");
 const filePickerTitle = document.querySelector("#file-picker-title");
 const uploadButton = document.querySelector("#upload-button");
 const uploadNotice = document.querySelector("#upload-notice");
@@ -14,6 +15,8 @@ const questionForm = document.querySelector("#question-form");
 const questionInput = document.querySelector("#question");
 const sendButton = document.querySelector("#send-button");
 const conversation = document.querySelector("#conversation");
+const defaultFilePickerTitle = "Clique ou solte um arquivo aqui";
+let dragDepth = 0;
 
 const statusLabels = {
 	PROCESSING: "Processando",
@@ -185,8 +188,75 @@ function appendInlineMarkdown(element, text) {
 }
 
 documentFile.addEventListener("change", () => {
-	filePickerTitle.textContent = documentFile.files[0]?.name || "Escolha um arquivo para enviar";
+	filePickerTitle.textContent = documentFile.files[0]?.name || defaultFilePickerTitle;
 	showUploadNotice();
+});
+
+function containsFiles(event) {
+	return Array.from(event.dataTransfer?.types || []).includes("Files");
+}
+
+function clearDragState() {
+	dragDepth = 0;
+	filePicker.classList.remove("is-dragging");
+}
+
+filePicker.addEventListener("dragenter", (event) => {
+	if (!containsFiles(event)) {
+		return;
+	}
+	event.preventDefault();
+	dragDepth += 1;
+	filePicker.classList.add("is-dragging");
+});
+
+filePicker.addEventListener("dragover", (event) => {
+	if (!containsFiles(event)) {
+		return;
+	}
+	event.preventDefault();
+	event.dataTransfer.dropEffect = "copy";
+});
+
+filePicker.addEventListener("dragleave", (event) => {
+	if (!containsFiles(event)) {
+		return;
+	}
+	event.preventDefault();
+	dragDepth = Math.max(0, dragDepth - 1);
+	if (dragDepth === 0) {
+		filePicker.classList.remove("is-dragging");
+	}
+});
+
+filePicker.addEventListener("drop", (event) => {
+	if (!containsFiles(event)) {
+		return;
+	}
+	event.preventDefault();
+	clearDragState();
+
+	const files = Array.from(event.dataTransfer.files);
+	if (files.length !== 1) {
+		documentFile.value = "";
+		filePickerTitle.textContent = defaultFilePickerTitle;
+		showUploadNotice("Solte apenas um arquivo por vez.", "error");
+		return;
+	}
+
+	const file = files[0];
+	const extension = file.name.split(".").pop().toLowerCase();
+	if (!["pdf", "md", "txt"].includes(extension)) {
+		documentFile.value = "";
+		filePickerTitle.textContent = defaultFilePickerTitle;
+		showUploadNotice("Formato não suportado. Envie PDF, Markdown ou TXT.", "error");
+		return;
+	}
+
+	const transfer = new DataTransfer();
+	transfer.items.add(file);
+	documentFile.files = transfer.files;
+	documentFile.dispatchEvent(new Event("change", { bubbles: true }));
 });
 
 uploadForm.addEventListener("submit", async (event) => {
@@ -209,7 +279,7 @@ uploadForm.addEventListener("submit", async (event) => {
 			body: formData
 		});
 		uploadForm.reset();
-		filePickerTitle.textContent = "Escolha um arquivo para enviar";
+		filePickerTitle.textContent = defaultFilePickerTitle;
 		await loadDocuments(uploadedDocument.id);
 		showUploadNotice(`"${uploadedDocument.documentName}" foi adicionado à biblioteca.`, "success");
 	} catch (error) {

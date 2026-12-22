@@ -239,6 +239,13 @@ a {
 	background: #f6f7ff;
 }
 
+.file-picker.is-dragging {
+	border-color: var(--accent);
+	border-style: solid;
+	background: #f0f3ff;
+	box-shadow: 0 0 0 3px rgba(73, 104, 232, 0.1);
+}
+
 .upload-icon {
 	display: grid;
 	width: 34px;
