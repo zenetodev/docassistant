@@ -73,8 +73,13 @@ Inicie a aplicação:
 
 O Flyway cria as tabelas e a extensão `vector` na primeira inicialização. A API fica disponível em `http://localhost:8080`.
 
-Swagger UI: <http://localhost:8080/swagger-ui.html>  
+Interface web: <http://localhost:8080/>
+
+Swagger UI: <http://localhost:8080/swagger-ui.html>
+
 OpenAPI JSON: <http://localhost:8080/v3/api-docs>
+
+Na interface, envie PDF, Markdown ou TXT, acompanhe os documentos indexados e faça perguntas com fontes citadas. A aplicação usa a mesma origem da API; não é necessário iniciar outro servidor frontend.
 
 O Compose inicia somente o PostgreSQL; o Ollama e a aplicação são executados no host.
 
@@ -169,7 +174,6 @@ O workflow de CI executa a mesma suíte usando um serviço PostgreSQL com PGVect
 
 ## Evoluções futuras
 
-- Frontend separado para upload, gerenciamento de documentos e chat.
 - Suporte a outros formatos de documentação e extração de metadados mais ricos.
 - Paginação e filtros para a listagem de documentos.
 - Observabilidade, métricas e monitoramento operacional.

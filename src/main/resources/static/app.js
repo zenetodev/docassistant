@@ -1,0 +1,289 @@
+const documentsEndpoint = "/api/v1/documents";
+const chatEndpoint = "/api/v1/chat";
+
+const uploadForm = document.querySelector("#upload-form");
+const documentFile = document.querySelector("#document-file");
+const filePickerTitle = document.querySelector("#file-picker-title");
+const uploadButton = document.querySelector("#upload-button");
+const uploadNotice = document.querySelector("#upload-notice");
+const documentList = document.querySelector("#document-list");
+const documentCount = document.querySelector("#document-count");
+const documentFilter = document.querySelector("#document-filter");
+const refreshButton = document.querySelector("#refresh-documents");
+const questionForm = document.querySelector("#question-form");
+const questionInput = document.querySelector("#question");
+const sendButton = document.querySelector("#send-button");
+const conversation = document.querySelector("#conversation");
+
+const statusLabels = {
+	PROCESSING: "Processando",
+	INDEXED: "Indexado",
+	FAILED: "Falhou"
+};
+
+async function requestJson(url, options) {
+	const response = await fetch(url, options);
+	const body = await response.json().catch(() => null);
+
+	if (!response.ok) {
+		throw new Error(body?.message || `Não foi possível concluir a solicitação (${response.status}).`);
+	}
+
+	return body;
+}
+
+function showUploadNotice(message, tone = "") {
+	uploadNotice.textContent = message;
+	uploadNotice.dataset.tone = tone;
+}
+
+function formatFileSize(bytes) {
+	if (bytes < 1024) {
+		return `${bytes} B`;
+	}
+	if (bytes < 1024 * 1024) {
+		return `${(bytes / 1024).toFixed(0)} KB`;
+	}
+	return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function fileExtension(name) {
+	const extension = name.split(".").pop();
+	return extension && extension !== name ? extension.slice(0, 4) : "doc";
+}
+
+function createListMessage(message, tone = "") {
+	const item = document.createElement("li");
+	item.className = "list-message";
+	item.textContent = message;
+	if (tone) {
+		item.dataset.tone = tone;
+	}
+	return item;
+}
+
+function renderDocument(documentInfo) {
+	const item = document.createElement("li");
+	item.className = "document-item";
+
+	const icon = document.createElement("span");
+	icon.className = "document-icon";
+	icon.setAttribute("aria-hidden", "true");
+	icon.textContent = fileExtension(documentInfo.documentName);
+
+	const info = document.createElement("div");
+	info.className = "document-info";
+
+	const name = document.createElement("div");
+	name.className = "document-name";
+	name.title = documentInfo.documentName;
+	name.textContent = documentInfo.documentName;
+
+	const meta = document.createElement("div");
+	meta.className = "document-meta";
+	meta.textContent = `${formatFileSize(documentInfo.fileSize)} · ${documentInfo.chunkCount} chunks`;
+	info.append(name, meta);
+
+	const state = document.createElement("span");
+	state.className = "document-state";
+	state.dataset.status = documentInfo.status;
+	state.title = statusLabels[documentInfo.status] || documentInfo.status;
+
+	const stateDot = document.createElement("span");
+	stateDot.className = "state-dot";
+	stateDot.setAttribute("aria-hidden", "true");
+	state.append(stateDot, document.createTextNode(statusLabels[documentInfo.status] || documentInfo.status));
+
+	item.append(icon, info, state);
+
+	const deleteButton = document.createElement("button");
+	deleteButton.className = "delete-document";
+	deleteButton.type = "button";
+	deleteButton.textContent = "Remover";
+	deleteButton.setAttribute("aria-label", `Remover ${documentInfo.documentName}`);
+	deleteButton.addEventListener("click", () => deleteDocument(documentInfo, deleteButton));
+	item.append(deleteButton);
+
+	return item;
+}
+
+function renderDocumentFilter(documents, preferredId) {
+	const previousId = preferredId || documentFilter.value;
+	documentFilter.replaceChildren(new Option("Todos os documentos indexados", ""));
+
+	const indexedDocuments = documents.filter((item) => item.status === "INDEXED");
+	for (const item of indexedDocuments) {
+		documentFilter.add(new Option(item.documentName, item.id));
+	}
+
+	documentFilter.value = indexedDocuments.some((item) => item.id === previousId) ? previousId : "";
+	documentFilter.disabled = indexedDocuments.length === 0;
+}
+
+async function loadDocuments(preferredId) {
+	documentList.replaceChildren(createListMessage("Carregando documentos..."));
+	refreshButton.disabled = true;
+
+	try {
+		const documents = await requestJson(documentsEndpoint);
+		documentCount.textContent = String(documents.length);
+		documentList.replaceChildren();
+
+		if (documents.length === 0) {
+			documentList.append(createListMessage("Sua biblioteca está vazia. Envie um documento para começar."));
+		} else {
+			for (const documentInfo of documents) {
+				documentList.append(renderDocument(documentInfo));
+			}
+		}
+
+		renderDocumentFilter(documents, preferredId);
+	} catch (error) {
+		documentCount.textContent = "!";
+		documentList.replaceChildren(createListMessage(error.message, "error"));
+		renderDocumentFilter([], "");
+	} finally {
+		refreshButton.disabled = false;
+	}
+}
+
+async function deleteDocument(documentInfo, button) {
+	if (!window.confirm(`Remover "${documentInfo.documentName}" e seus chunks indexados?`)) {
+		return;
+	}
+
+	button.disabled = true;
+	try {
+		const response = await fetch(`${documentsEndpoint}/${documentInfo.id}`, { method: "DELETE" });
+		if (!response.ok) {
+			const body = await response.json().catch(() => null);
+			throw new Error(body?.message || `Não foi possível remover o documento (${response.status}).`);
+		}
+		await loadDocuments();
+		showUploadNotice("Documento removido da biblioteca.", "success");
+	} catch (error) {
+		button.disabled = false;
+		showUploadNotice(error.message, "error");
+	}
+}
+
+documentFile.addEventListener("change", () => {
+	filePickerTitle.textContent = documentFile.files[0]?.name || "Escolha um arquivo para enviar";
+	showUploadNotice();
+});
+
+uploadForm.addEventListener("submit", async (event) => {
+	event.preventDefault();
+	const file = documentFile.files[0];
+	if (!file) {
+		showUploadNotice("Selecione um arquivo PDF, Markdown ou TXT.", "error");
+		return;
+	}
+
+	const formData = new FormData();
+	formData.append("file", file);
+	uploadButton.disabled = true;
+	uploadButton.textContent = "Indexando documento...";
+	showUploadNotice("O arquivo está sendo processado e indexado.");
+
+	try {
+		const uploadedDocument = await requestJson(documentsEndpoint, {
+			method: "POST",
+			body: formData
+		});
+		uploadForm.reset();
+		filePickerTitle.textContent = "Escolha um arquivo para enviar";
+		await loadDocuments(uploadedDocument.id);
+		showUploadNotice(`"${uploadedDocument.documentName}" foi adicionado à biblioteca.`, "success");
+	} catch (error) {
+		showUploadNotice(error.message, "error");
+	} finally {
+		uploadButton.disabled = false;
+		uploadButton.textContent = "Adicionar documento";
+	}
+});
+
+function createMessage(role, text, sources = null) {
+	const message = document.createElement("article");
+	message.className = `message message-${role}`;
+
+	const label = document.createElement("p");
+	label.className = "message-label";
+	label.textContent = role === "user" ? "VOCÊ" : "DOCASSISTANT";
+
+	const body = document.createElement("p");
+	body.className = "message-body";
+	body.textContent = text;
+	message.append(label, body);
+
+	if (role === "assistant" && Array.isArray(sources) && sources.length > 0) {
+		const sourceList = document.createElement("div");
+		sourceList.className = "message-sources";
+		for (const source of sources) {
+			const chip = document.createElement("span");
+			chip.className = "source-chip";
+			chip.textContent = `${source.documentName} · pág. ${source.pageNumber}`;
+			sourceList.append(chip);
+		}
+		message.append(sourceList);
+	} else if (role === "assistant" && Array.isArray(sources) && sources.length === 0) {
+		const noSources = document.createElement("p");
+		noSources.className = "message-label";
+		noSources.textContent = "Nenhuma fonte foi retornada para esta resposta.";
+		message.append(noSources);
+	}
+
+	return message;
+}
+
+function addMessage(role, text, sources = []) {
+	conversation.querySelector(".welcome-message")?.remove();
+	const message = createMessage(role, text, sources);
+	conversation.append(message);
+	conversation.scrollTop = conversation.scrollHeight;
+	return message;
+}
+
+questionInput.addEventListener("keydown", (event) => {
+	if (event.key === "Enter" && !event.shiftKey) {
+		event.preventDefault();
+		questionForm.requestSubmit();
+	}
+});
+
+questionForm.addEventListener("submit", async (event) => {
+	event.preventDefault();
+	const question = questionInput.value.trim();
+	if (!question) {
+		questionInput.focus();
+		return;
+	}
+
+	addMessage("user", question);
+	questionInput.value = "";
+	questionInput.disabled = true;
+	sendButton.disabled = true;
+	const pendingMessage = addMessage("assistant", "Consultando os documentos...");
+
+	try {
+		const documentId = documentFilter.value || null;
+		const answer = await requestJson(chatEndpoint, {
+			method: "POST",
+			headers: { "Content-Type": "application/json" },
+			body: JSON.stringify({ question, documentId })
+		});
+		pendingMessage.replaceWith(createMessage("assistant", answer.answer, answer.sources));
+		conversation.scrollTop = conversation.scrollHeight;
+	} catch (error) {
+		pendingMessage.replaceWith(createMessage("assistant", `Não foi possível obter uma resposta: ${error.message}`));
+		conversation.scrollTop = conversation.scrollHeight;
+	} finally {
+		questionInput.disabled = false;
+		sendButton.disabled = false;
+		questionInput.focus();
+	}
+});
+
+refreshButton.addEventListener("click", () => loadDocuments());
+
+loadDocuments();
