@@ -20,6 +20,7 @@ spring:
       chat:
         options:
           model: ${OLLAMA_CHAT_MODEL:llama3.2:3b}
+          temperature: ${OLLAMA_CHAT_TEMPERATURE:0}
       embedding:
         options:
           model: ${OLLAMA_EMBEDDING_MODEL:nomic-embed-text}
