@@ -1,5 +1,6 @@
 const documentsEndpoint = "/api/v1/documents";
 const chatEndpoint = "/api/v1/chat";
+const conversationsEndpoint = "/api/v1/conversations";
 
 const uploadForm = document.querySelector("#upload-form");
 const documentFile = document.querySelector("#document-file");
@@ -10,13 +11,21 @@ const uploadNotice = document.querySelector("#upload-notice");
 const documentList = document.querySelector("#document-list");
 const documentCount = document.querySelector("#document-count");
 const documentFilter = document.querySelector("#document-filter");
+const conversationList = document.querySelector("#conversation-list");
+const newConversationButton = document.querySelector("#new-conversation");
+const historyNotice = document.querySelector("#history-notice");
 const refreshButton = document.querySelector("#refresh-documents");
 const questionForm = document.querySelector("#question-form");
 const questionInput = document.querySelector("#question");
 const sendButton = document.querySelector("#send-button");
 const conversation = document.querySelector("#conversation");
+const chatTitle = document.querySelector("#chat-title");
+const welcomeMessageTemplate = document.querySelector("#welcome-message-template");
 const defaultFilePickerTitle = "Clique ou solte um arquivo aqui";
 let dragDepth = 0;
+let activeConversationId = null;
+let isLoadingConversation = false;
+let isChatRequestPending = false;
 
 const statusLabels = {
 	PROCESSING: "Processando",
@@ -147,6 +156,165 @@ async function loadDocuments(preferredId) {
 		renderDocumentFilter([], "");
 	} finally {
 		refreshButton.disabled = false;
+	}
+}
+
+function formatConversationDate(value) {
+	const date = new Date(value);
+	if (Number.isNaN(date.getTime())) {
+		return "";
+	}
+	return new Intl.DateTimeFormat("pt-BR", {
+		day: "2-digit",
+		month: "short",
+		hour: "2-digit",
+		minute: "2-digit"
+	}).format(date);
+}
+
+function renderConversationSummary(summary) {
+	const item = document.createElement("li");
+	item.className = "conversation-item";
+	if (summary.id === activeConversationId) {
+		item.classList.add("is-active");
+	}
+
+	const selectButton = document.createElement("button");
+	selectButton.className = "conversation-select";
+	selectButton.type = "button";
+	selectButton.setAttribute("aria-current", summary.id === activeConversationId ? "true" : "false");
+
+	const title = document.createElement("span");
+	title.className = "conversation-title";
+	title.textContent = summary.title || "Nova conversa";
+
+	const date = document.createElement("span");
+	date.className = "conversation-date";
+	date.textContent = formatConversationDate(summary.updatedAt);
+	selectButton.append(title, date);
+	selectButton.addEventListener("click", () => openConversation(summary.id));
+
+	const deleteButton = document.createElement("button");
+	deleteButton.className = "conversation-delete";
+	deleteButton.type = "button";
+	deleteButton.textContent = "×";
+	deleteButton.setAttribute("aria-label", `Apagar conversa: ${summary.title}`);
+	deleteButton.title = "Apagar conversa";
+	deleteButton.addEventListener("click", () => deleteConversation(summary, deleteButton));
+
+	item.append(selectButton, deleteButton);
+	return item;
+}
+
+function showHistoryNotice(message = "") {
+	historyNotice.textContent = message;
+	historyNotice.hidden = !message;
+}
+
+async function loadConversations() {
+	conversationList.replaceChildren(createListMessage("Carregando conversas..."));
+
+	try {
+		const conversations = await requestJson(conversationsEndpoint);
+		conversationList.replaceChildren();
+		showHistoryNotice();
+
+		if (conversations.length === 0) {
+			conversationList.append(createListMessage("Suas conversas salvas aparecerão aqui."));
+			return;
+		}
+
+		for (const summary of conversations) {
+			conversationList.append(renderConversationSummary(summary));
+		}
+	} catch (error) {
+		conversationList.replaceChildren(createListMessage(error.message, "error"));
+	}
+}
+
+function showWelcomeMessage() {
+	conversation.replaceChildren(welcomeMessageTemplate.content.cloneNode(true));
+}
+
+function resetConversation() {
+	activeConversationId = null;
+	chatTitle.textContent = "Assistente";
+	documentFilter.value = "";
+	questionInput.value = "";
+	showWelcomeMessage();
+}
+
+async function startNewConversation() {
+	if (isLoadingConversation || isChatRequestPending) {
+		return;
+	}
+	resetConversation();
+	await loadConversations();
+	questionInput.focus();
+}
+
+async function openConversation(id) {
+	if (id === activeConversationId || isLoadingConversation || isChatRequestPending) {
+		return;
+	}
+
+	isLoadingConversation = true;
+	newConversationButton.disabled = true;
+	questionInput.disabled = true;
+	sendButton.disabled = true;
+
+	try {
+		const savedConversation = await requestJson(`${conversationsEndpoint}/${id}`);
+		activeConversationId = savedConversation.id;
+		chatTitle.textContent = savedConversation.title || "Assistente";
+		conversation.replaceChildren();
+
+		let lastDocumentId = null;
+		for (const message of savedConversation.messages) {
+			const role = message.role === "USER" ? "user" : "assistant";
+			conversation.append(createMessage(role, message.content, message.sources));
+			if (role === "user") {
+				lastDocumentId = message.documentId;
+			}
+		}
+
+		if (savedConversation.messages.length === 0) {
+			showWelcomeMessage();
+		}
+		documentFilter.value = lastDocumentId || "";
+		conversation.scrollTop = conversation.scrollHeight;
+		showHistoryNotice();
+		await loadConversations();
+	} catch (error) {
+		showHistoryNotice(error.message);
+	} finally {
+		isLoadingConversation = false;
+		newConversationButton.disabled = false;
+		questionInput.disabled = false;
+		sendButton.disabled = false;
+		questionInput.focus();
+	}
+}
+
+async function deleteConversation(summary, button) {
+	if (isLoadingConversation || isChatRequestPending) {
+		return;
+	}
+	if (!window.confirm(`Apagar a conversa "${summary.title}" e todas as mensagens?`)) {
+		return;
+	}
+
+	button.disabled = true;
+	try {
+		await requestJson(`${conversationsEndpoint}/${summary.id}`, { method: "DELETE" });
+		if (summary.id === activeConversationId) {
+			resetConversation();
+		}
+		showHistoryNotice();
+		await loadConversations();
+	} catch (error) {
+		button.disabled = false;
+		showHistoryNotice(error.message);
 	}
 }
 
@@ -344,16 +512,22 @@ questionInput.addEventListener("keydown", (event) => {
 
 questionForm.addEventListener("submit", async (event) => {
 	event.preventDefault();
+	if (isLoadingConversation || isChatRequestPending) {
+		return;
+	}
 	const question = questionInput.value.trim();
 	if (!question) {
 		questionInput.focus();
 		return;
 	}
 
+	const isNewConversation = activeConversationId === null;
+	isChatRequestPending = true;
 	addMessage("user", question);
 	questionInput.value = "";
 	questionInput.disabled = true;
 	sendButton.disabled = true;
+	newConversationButton.disabled = true;
 	const pendingMessage = addMessage("assistant", "Consultando os documentos...");
 
 	try {
@@ -361,20 +535,32 @@ questionForm.addEventListener("submit", async (event) => {
 		const answer = await requestJson(chatEndpoint, {
 			method: "POST",
 			headers: { "Content-Type": "application/json" },
-			body: JSON.stringify({ question, documentId })
+			body: JSON.stringify({ question, documentId, conversationId: activeConversationId })
 		});
 		pendingMessage.replaceWith(createMessage("assistant", answer.answer, answer.sources));
 		conversation.scrollTop = conversation.scrollHeight;
+		if (answer.conversationId) {
+			activeConversationId = answer.conversationId;
+			if (isNewConversation) {
+				chatTitle.textContent = question;
+			}
+			await loadConversations();
+		}
 	} catch (error) {
 		pendingMessage.replaceWith(createMessage("assistant", `Não foi possível obter uma resposta: ${error.message}`));
 		conversation.scrollTop = conversation.scrollHeight;
 	} finally {
+		isChatRequestPending = false;
 		questionInput.disabled = false;
 		sendButton.disabled = false;
+		newConversationButton.disabled = false;
 		questionInput.focus();
 	}
 });
 
 refreshButton.addEventListener("click", () => loadDocuments());
+newConversationButton.addEventListener("click", () => startNewConversation());
 
+showWelcomeMessage();
 loadDocuments();
+loadConversations();
