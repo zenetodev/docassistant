@@ -47,6 +47,9 @@ class DocumentIngestionServiceTest {
 	@BeforeEach
 	void setUp() {
 		service = new DocumentIngestionService(documentMetadataRepository, vectorStore, DataSize.ofMegabytes(20));
+	}
+
+	private void stubMetadataSave() {
 		when(documentMetadataRepository.save(any(DocumentMetadata.class))).thenAnswer(invocation -> {
 			DocumentMetadata metadata = invocation.getArgument(0);
 			ReflectionTestUtils.setField(metadata, "id", DOCUMENT_ID);
@@ -56,6 +59,7 @@ class DocumentIngestionServiceTest {
 
 	@Test
 	void ingestsUtf8MarkdownAndAppliesRequiredMetadataToEveryChunk() {
+		stubMetadataSave();
 		String text = """
 				# Guia técnico
 				O dispositivo utiliza um microcontrolador para controlar a entrada digital e acionar a saída.
@@ -93,6 +97,7 @@ class DocumentIngestionServiceTest {
 
 	@Test
 	void marksDocumentAsFailedWhenVectorIndexingFails() {
+		stubMetadataSave();
 		MockMultipartFile file = new MockMultipartFile(
 				"file",
 				"guia.txt",
