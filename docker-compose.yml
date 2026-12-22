@@ -1,0 +1,20 @@
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: docassistant-postgres
+    environment:
+      POSTGRES_DB: ${DB_NAME:-docassistant}
+      POSTGRES_USER: ${DB_USERNAME:-docassistant}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-docassistant}
+    ports:
+      - "${DB_PORT:-5432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USERNAME:-docassistant} -d ${DB_NAME:-docassistant}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  postgres_data:
