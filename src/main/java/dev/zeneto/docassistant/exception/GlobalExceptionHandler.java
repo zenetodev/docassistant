@@ -14,6 +14,7 @@ import org.springframework.validation.FieldError;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
@@ -83,6 +84,15 @@ public class GlobalExceptionHandler {
 	@ExceptionHandler(HttpRequestMethodNotSupportedException.class)
 	public ResponseEntity<ApiErrorResponse> handleMethodNotSupported(HttpServletRequest request) {
 		return errorResponse(HttpStatus.METHOD_NOT_ALLOWED, "O método HTTP não é suportado para este recurso.", request);
+	}
+
+	@ExceptionHandler(MethodArgumentTypeMismatchException.class)
+	public ResponseEntity<ApiErrorResponse> handleArgumentTypeMismatch(
+			MethodArgumentTypeMismatchException exception, HttpServletRequest request) {
+		return errorResponse(
+				HttpStatus.BAD_REQUEST,
+				"Valor inválido para o parâmetro " + exception.getName() + ".",
+				request);
 	}
 
 	@ExceptionHandler(ResponseStatusException.class)

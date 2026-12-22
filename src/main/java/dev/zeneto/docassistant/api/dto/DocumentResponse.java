@@ -6,7 +6,7 @@ import java.util.UUID;
 import dev.zeneto.docassistant.domain.model.DocumentMetadata;
 import dev.zeneto.docassistant.domain.model.DocumentStatus;
 
-public record DocumentUploadResponse(
+public record DocumentResponse(
 		UUID id,
 		String documentName,
 		String contentType,
@@ -16,8 +16,8 @@ public record DocumentUploadResponse(
 		Instant createdAt,
 		Instant updatedAt) {
 
-	public static DocumentUploadResponse from(DocumentMetadata metadata) {
-		return new DocumentUploadResponse(
+	public static DocumentResponse from(DocumentMetadata metadata) {
+		return new DocumentResponse(
 				metadata.getId(),
 				metadata.getDocumentName(),
 				metadata.getContentType(),
