@@ -35,6 +35,12 @@ public class GlobalExceptionHandler {
 		return errorResponse(HttpStatus.NOT_FOUND, exception.getMessage(), request);
 	}
 
+	@ExceptionHandler(ConversationNotFoundException.class)
+	public ResponseEntity<ApiErrorResponse> handleConversationNotFound(
+			ConversationNotFoundException exception, HttpServletRequest request) {
+		return errorResponse(HttpStatus.NOT_FOUND, exception.getMessage(), request);
+	}
+
 	@ExceptionHandler(InvalidDocumentException.class)
 	public ResponseEntity<ApiErrorResponse> handleInvalidDocument(
 			InvalidDocumentException exception, HttpServletRequest request) {

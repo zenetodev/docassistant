@@ -36,16 +36,21 @@ public class RagChatService {
 
 	private final VectorStore vectorStore;
 	private final ChatClient chatClient;
+	private final ChatHistoryService chatHistoryService;
 
-	public RagChatService(VectorStore vectorStore, ChatClient chatClient) {
+	public RagChatService(
+			VectorStore vectorStore,
+			ChatClient chatClient,
+			ChatHistoryService chatHistoryService) {
 		this.vectorStore = vectorStore;
 		this.chatClient = chatClient;
+		this.chatHistoryService = chatHistoryService;
 	}
 
 	public ChatResponse chat(ChatRequest request) {
 		List<Document> retrievedDocuments = vectorStore.similaritySearch(buildSearchRequest(request));
 		if (retrievedDocuments.isEmpty()) {
-			return new ChatResponse(NO_CONTEXT_ANSWER, List.of());
+			return persistTurn(request, NO_CONTEXT_ANSWER, List.of());
 		}
 
 		List<ChatSourceResponse> sources = deduplicateSources(retrievedDocuments);
@@ -67,7 +72,20 @@ public class RagChatService {
 			throw new IllegalStateException("O modelo de chat retornou uma resposta vazia.");
 		}
 
-		return new ChatResponse(answer, sources);
+		return persistTurn(request, answer, sources);
+	}
+
+	private ChatResponse persistTurn(
+			ChatRequest request,
+			String answer,
+			List<ChatSourceResponse> sources) {
+		UUID conversationId = chatHistoryService.appendTurn(
+				request.conversationId(),
+				request.question(),
+				answer,
+				sources,
+				request.documentId());
+		return new ChatResponse(answer, sources, conversationId);
 	}
 
 	private SearchRequest buildSearchRequest(ChatRequest request) {

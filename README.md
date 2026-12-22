@@ -111,7 +111,10 @@ O modelo `nomic-embed-text` gera vetores de 768 dimensões, compatíveis com a c
 | `GET` | `/api/v1/documents` | Lista os documentos e seus status |
 | `GET` | `/api/v1/documents/{id}` | Consulta os metadados de um documento |
 | `DELETE` | `/api/v1/documents/{id}` | Remove metadados e chunks vetoriais do documento |
-| `POST` | `/api/v1/chat` | Faz uma pergunta sobre os documentos indexados |
+| `POST` | `/api/v1/chat` | Faz uma pergunta sobre os documentos indexados e registra o turno numa conversa |
+| `GET` | `/api/v1/conversations` | Lista conversas salvas |
+| `GET` | `/api/v1/conversations/{id}` | Retorna mensagens e fontes de uma conversa |
+| `DELETE` | `/api/v1/conversations/{id}` | Apaga uma conversa e suas mensagens |
 
 Os uploads guardam metadados e chunks extraídos com seus embeddings; o arquivo binário original não é armazenado nem disponibilizado para download.
 
@@ -152,7 +155,8 @@ curl.exe -X POST `
   http://localhost:8080/api/v1/chat
 ```
 
-A resposta contém `answer` e uma lista `sources`, com `documentName` e `pageNumber`. Para Markdown e TXT, a origem é representada como página 1.
+A resposta contém `answer`, uma lista `sources` com `documentName` e `pageNumber`, e o `conversationId` da conversa. Para Markdown e TXT, a origem é representada como página 1.
+O primeiro envio cria uma conversa e retorna `conversationId`. Envie esse ID nas próximas mensagens para manter os turnos na mesma conversa; se não for informado, uma nova conversa será criada. As conversas ficam no PostgreSQL local.
 
 ### Excluir um documento
 
