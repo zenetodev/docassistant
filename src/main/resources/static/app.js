@@ -167,6 +167,23 @@ async function deleteDocument(documentInfo, button) {
 	}
 }
 
+function appendInlineMarkdown(element, text) {
+	const emphasisPattern = /\*\*(.+?)\*\*|__(.+?)__/g;
+	let match;
+	let lastIndex = 0;
+
+	while ((match = emphasisPattern.exec(text)) !== null) {
+		element.append(document.createTextNode(text.slice(lastIndex, match.index)));
+
+		const emphasis = document.createElement("strong");
+		emphasis.textContent = match[1] || match[2];
+		element.append(emphasis);
+		lastIndex = emphasisPattern.lastIndex;
+	}
+
+	element.append(document.createTextNode(text.slice(lastIndex)));
+}
+
 documentFile.addEventListener("change", () => {
 	filePickerTitle.textContent = documentFile.files[0]?.name || "Escolha um arquivo para enviar";
 	showUploadNotice();
@@ -213,7 +230,11 @@ function createMessage(role, text, sources = null) {
 
 	const body = document.createElement("p");
 	body.className = "message-body";
-	body.textContent = text;
+	if (role === "assistant") {
+		appendInlineMarkdown(body, text);
+	} else {
+		body.textContent = text;
+	}
 	message.append(label, body);
 
 	if (role === "assistant" && Array.isArray(sources) && sources.length > 0) {

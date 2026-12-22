@@ -618,6 +618,11 @@ a {
 	background: #fff;
 }
 
+.message-assistant .message-body strong {
+	color: #2f416f;
+	font-weight: 720;
+}
+
 .message-sources {
 	display: flex;
 	flex-wrap: wrap;
